@@ -14,9 +14,10 @@ npm run validate:refs      # Check source references resolve in the source tree
 npm run validate:dist      # Check built dist/ pages reference no missing assets (runs in postbuild)
 npm run validate:images    # Check image sizes (non-blocking)
 npm run validate:staged    # Combined HTML + reference validation with friendly errors (runs pre-commit via husky)
+npm test                   # Node built-in unit tests for build/sitemap/contact/photo scripts
 ```
 
-There is no test framework. The validation scripts above serve as the test suite. Always run `npm ci && npm run build && npm run validate:html && npm run validate:refs` before opening PRs.
+The Node test suite (`npm test`) and validation scripts above serve as the test suite and run in CI (`deploy.yml` and `dependabot-auto-merge.yml`). Always run `npm ci && npm test && npm run build && npm run validate:html && npm run validate:refs` before opening PRs.
 
 `validate:dist` runs automatically after every `npm run build` (via `postbuild`) and fails the build if a built page references a script/stylesheet/image that the build did not emit -- the guard added after a `vite-plugin-static-copy` major bump silently double-nested asset paths and 404'd the entire JS layer in production. `validate:refs` (source-level) cannot catch that class of bug; `validate:dist` (output-level) can.
 
@@ -30,7 +31,7 @@ There is no test framework. The validation scripts above serve as the test suite
 
 **Vendor JS is external, not bundled.** Bootstrap, Embla Carousel, GLightbox, and Muuri (`style/js/*.js`) are marked `external` in Rollup config and copied as static files, loaded via `<script>` tags in `index.html`. Only `style/js/custom-scripts.js` is site-specific logic, and it gets a content-hash query string (`?v=<md5>`) injected at build time by the `cacheBustStaticScripts` Vite plugin in `vite.config.js`, since it's served as a static file rather than a fingerprinted bundle.
 
-**Image pipeline is a build-time, source-controlled transform, not a CMS.** `scripts/optimize-images.js` reads `images/` (originals) and generates `images-optimized/` with AVIF/WebP/JPEG variants at `full/1800w/1200w/800w` widths -- this runs as `prebuild` locally and also as the separate `process-images.yml` GitHub Actions workflow when new photos are pushed. `images-optimized/` is what actually ships (copied wholesale via static-copy); `images/` originals are *not* deployed. New photos are dropped in `new-photos/{hero,portfolio,services}/` for processing -- see `EDITING-GUIDE.md` for the non-technical workflow Cassie follows.
+**Image pipeline is a build-time, source-controlled transform, not a CMS.** `scripts/optimize-images.js` reads `images/` (originals) and generates `images-optimized/` with AVIF/WebP/JPEG variants at `full/1800w/1200w/800w` widths -- this runs as `prebuild` locally and also as the separate `process-images.yml` GitHub Actions workflow when new photos are pushed. Vite fingerprints all `<picture>`/`<img>` assets into `dist/assets/`, and `copyReferencedOptimizedImages()` in `vite.config.js` copies only the `images-optimized/` files still referenced directly by the built HTML (lightbox links, `data-image-src` backgrounds, OG/JSON-LD); `images/` originals and unreferenced variants are *not* deployed. New photos are dropped in `new-photos/{hero,portfolio,services}/` for processing -- see `EDITING-GUIDE.md` for the non-technical workflow Cassie follows.
 
 **Design system source of truth lives outside the code.** `PRODUCT.md` (strategy/brand) and `DESIGN.md` (colors, typography, components) define the visual system; `DESIGN.json` is a structured/machine-readable export of the same tokens. Read `PRODUCT.md` and `DESIGN.md` before any visual change.
 

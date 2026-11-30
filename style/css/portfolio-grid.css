@@ -141,7 +141,12 @@
   background-color: rgba(21, 21, 21, 0.25);
 }
 
-.filter-btn:last-child:after {
+.filter-btn[hidden] {
+  display: none;
+}
+
+.filter-btn:last-child:after,
+.filter-btn.is-last-visible:after {
   display: none;
 }
 

@@ -231,17 +231,22 @@ document.addEventListener('DOMContentLoaded', function() {
     });
     /*-----------------------------------------------------------------------------------*/
     /*	GLIGHTBOX (replaced LightGallery - Phase 8) — honors prefers-reduced-motion
+    /*	Scopes selector to visible portfolio items so filtered categories don't bleed
+    /*	into hidden categories when swiping or pressing next/prev.
     /*-----------------------------------------------------------------------------------*/
-    var lightbox = GLightbox({
-        selector: '.light-gallery a',
-        touchNavigation: true,
-        loop: true,
-        closeOnOutsideClick: true,
-        keyboardNavigation: true,
-        slideEffect: prefersReducedMotion ? 'none' : 'fade',
-        openEffect: prefersReducedMotion ? 'none' : 'zoom',
-        closeEffect: prefersReducedMotion ? 'none' : 'zoom'
-    });
+    function createLightbox() {
+        return GLightbox({
+            selector: '.light-gallery .portfolio-item:not(.muuri-item-hidden) a',
+            touchNavigation: true,
+            loop: true,
+            closeOnOutsideClick: true,
+            keyboardNavigation: true,
+            slideEffect: prefersReducedMotion ? 'none' : 'fade',
+            openEffect: prefersReducedMotion ? 'none' : 'zoom',
+            closeEffect: prefersReducedMotion ? 'none' : 'zoom'
+        });
+    }
+    var lightbox = createLightbox();
     /*-----------------------------------------------------------------------------------*/
     /*	PORTFOLIO GRID (Muuri - replaced Cubeportfolio in Phase 11)
     /*-----------------------------------------------------------------------------------*/
@@ -317,12 +322,31 @@ document.addEventListener('DOMContentLoaded', function() {
                         }).length;
                         emptyState.hidden = visibleCount > 0;
                     }
-                    // Delay lightbox reload to ensure DOM updates complete
+                    // Rebuild lightbox to match only currently visible items (calling
+                    // destroy() first avoids stacking duplicate click listeners on reload).
                     setTimeout(function() {
-                        lightbox.reload();
+                        if (lightbox) lightbox.destroy();
+                        lightbox = createLightbox();
                     }, 50);
                 }
             });
+        }
+
+        // Hide category filter buttons with 0 matching items (e.g. Wedding before
+        // wedding photos are added) so visitors don't hit an empty tab; once photos
+        // are tagged with that category, the button automatically reappears.
+        var visibleFilterBtns = [];
+        document.querySelectorAll('.filter-btn').forEach(function(btn) {
+            var filter = btn.getAttribute('data-filter');
+            if (filter && filter !== '*') {
+                var categoryClass = filter.replace('.', '');
+                var hasMatches = portfolioGrid.querySelector('.portfolio-item.' + categoryClass) !== null;
+                btn.hidden = !hasMatches;
+            }
+            if (!btn.hidden) visibleFilterBtns.push(btn);
+        });
+        if (visibleFilterBtns.length > 0) {
+            visibleFilterBtns[visibleFilterBtns.length - 1].classList.add('is-last-visible');
         }
 
         // Bind filter button click handlers — buttons carry aria-pressed for screen readers (PORT-02)

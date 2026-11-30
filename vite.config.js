@@ -1,8 +1,10 @@
 import { defineConfig } from 'vite'
 import { viteStaticCopy } from 'vite-plugin-static-copy'
-import { resolve } from 'path'
+import { dirname, resolve } from 'path'
 import { createHash } from 'crypto'
-import { readFileSync } from 'fs'
+import { copyFileSync, existsSync, mkdirSync, readFileSync } from 'fs'
+
+const rootDir = import.meta.dirname
 
 const HASHED_SCRIPTS = [
   'style/js/custom-scripts.js',
@@ -15,7 +17,7 @@ function cacheBustStaticScripts() {
       order: 'post',
       handler(html) {
         for (const src of HASHED_SCRIPTS) {
-          const content = readFileSync(resolve(__dirname, src))
+          const content = readFileSync(resolve(rootDir, src))
           const hash = createHash('md5').update(content).digest('hex').slice(0, 8)
           const escaped = src.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
           const pattern = new RegExp(`(<script[^>]*\\bsrc=")(${escaped})(")`)
@@ -23,6 +25,45 @@ function cacheBustStaticScripts() {
         }
         return html
       },
+    },
+  }
+}
+
+/**
+ * Copy only the images-optimized/ files actually referenced by the built HTML
+ * (lightbox <a href>, data-image-src backgrounds, og/twitter meta images, and
+ * JSON-LD URLs). Vite already fingerprints all <picture>/<img>/<source> assets
+ * into dist/assets/, so copying images-optimized/ wholesale would ship hundreds
+ * of unused or duplicated files (~40MB+) to S3 on every deploy.
+ */
+function copyReferencedOptimizedImages() {
+  return {
+    name: 'copy-referenced-optimized-images',
+    closeBundle() {
+      const distDir = resolve(rootDir, 'dist')
+      const pages = ['index.html', '404.html']
+      const referenced = new Set()
+
+      for (const page of pages) {
+        const pagePath = resolve(distDir, page)
+        if (!existsSync(pagePath)) continue
+        const html = readFileSync(pagePath, 'utf8')
+        for (const match of html.matchAll(/images-optimized\/[A-Za-z0-9_./-]+/g)) {
+          referenced.add(match[0])
+        }
+      }
+
+      for (const relPath of referenced) {
+        const srcPath = resolve(rootDir, relPath)
+        if (!existsSync(srcPath)) {
+          throw new Error(`Referenced optimized image not found: ${relPath}`)
+        }
+        const destPath = resolve(distDir, relPath)
+        mkdirSync(dirname(destPath), { recursive: true })
+        copyFileSync(srcPath, destPath)
+      }
+
+      console.log(`Copied ${referenced.size} referenced images-optimized/ file(s) to dist/.`)
     },
   }
 }
@@ -38,8 +79,8 @@ export default defineConfig({
 
     rollupOptions: {
       input: {
-        main: resolve(__dirname, 'index.html'),
-        '404': resolve(__dirname, '404.html'),
+        main: resolve(rootDir, 'index.html'),
+        '404': resolve(rootDir, '404.html'),
       },
 
       // Keep vendor JS files external - loaded via script tags
@@ -64,7 +105,7 @@ export default defineConfig({
       targets: [
         // NOTE: vite-plugin-static-copy v4 preserves the full src path under `dest`
         // (v3 placed a file at dest/<basename>). So `dest` must be '.' here — the src
-        // already carries the 'style/js/' or 'style/' prefix. Using dest:'style/js'
+        // already carries the 'style/js/' prefix. Using dest:'style/js'
         // double-nests to dist/style/js/style/js/... and 404s every script in prod.
         // Copy vendor JS files that should not be bundled
         {
@@ -95,32 +136,12 @@ export default defineConfig({
           src: 'style/js/custom-scripts.js',
           dest: '.'
         },
-        // Copy CSS files
-        {
-          src: 'style/css',
-          dest: '.'
-        },
-        {
-          src: 'style/style.css',
-          dest: '.'
-        },
-        // style/type/ removed from static-copy 2026-05: icon fonts (Slimicons,
-        // FontAwesome, elemis, lg) are no longer used (replaced with inline SVG),
-        // and Vite bundles the 4 needed Montserrat WOFF2 files into dist/assets/
-        // via style/css/fonts.css. The remaining static-copy of style/type/ would
-        // have shipped ~7.4MB of dead icon-font binaries to S3.
-
-        // The full images/ originals directory (~70MB of source photos) is no longer
-        // copied: nothing on the page references it except images/favicon.ico, and Vite
-        // already fingerprints that into dist/assets/ via the <link rel="shortcut icon">
-        // in index.html / 404.html. Shipping the originals bloated every deploy artifact
-        // and S3 for no user-visible benefit. Everything displayed comes from
-        // images-optimized/ (copied below).
-        // Copy optimized images directory (AVIF, WebP, JPEG in responsive widths)
-        {
-          src: 'images-optimized',
-          dest: '.'
-        },
+        // Note: CSS (style/style.css, style/css/*) is bundled & purged by Vite/PostCSS
+        // into dist/assets/style-[hash].css — no static copy needed.
+        // Note: images-optimized/ files referenced by built HTML (lightbox links,
+        // data-image-src backgrounds, OG/JSON-LD) are copied selectively by
+        // copyReferencedOptimizedImages() above; <picture>/<img> assets are already
+        // fingerprinted into dist/assets/ by Vite.
         // Copy other static files
         {
           src: 'robots.txt',
@@ -133,7 +154,8 @@ export default defineConfig({
         },
         // Note: sitemap.xml is generated by postbuild script
       ]
-    })
+    }),
+    copyReferencedOptimizedImages(),
   ],
 
   // Dev server configuration

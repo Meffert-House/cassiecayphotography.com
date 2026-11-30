@@ -71,7 +71,7 @@ jobs:
             - Do NOT modify anything in the infrastructure/ directory.
             - Do NOT modify anything in the images/ directory (image processing
               is handled by a separate pipeline).
-            - Before opening a PR, run: npm ci && npm run build && npm run validate:html && npm run validate:refs
+            - Before opening a PR, run: npm ci && npm test && npm run build && npm run validate:html && npm run validate:refs
             - Follow the project's CLAUDE.md conventions.
 
   # Fix code review feedback from Claude's review bot (up to MAX_ROUNDS)
@@ -141,7 +141,7 @@ jobs:
             IMPORTANT CONSTRAINTS:
             - Do NOT modify anything in the infrastructure/ directory.
             - Do NOT modify anything in the images/ directory.
-            - Before pushing, run: npm ci && npm run build && npm run validate:html && npm run validate:refs
+            - Before pushing, run: npm ci && npm test && npm run build && npm run validate:html && npm run validate:refs
 
   # Respond to any comment on claude-labeled issues, @claude mentions elsewhere
   claude-reply:
