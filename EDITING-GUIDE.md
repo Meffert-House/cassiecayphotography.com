@@ -27,8 +27,8 @@ GitHub is where your website files live. Think of it like a special folder in th
 
 1. Go to **github.com**
 2. Sign in with your Google account: **cassiecayphoto@gmail.com**
-3. You should see **MMeffert/cassiecayphotography.com** in your repositories
-   - If you don't see it, go directly to: https://github.com/MMeffert/cassiecayphotography.com
+3. You should see **Meffert-House/cassiecayphotography.com** in your repositories
+   - If you don't see it, go directly to: https://github.com/Meffert-House/cassiecayphotography.com
 
 ### Understanding the File List
 
@@ -50,7 +50,7 @@ This is the most common edit you'll make — changing words, prices, description
 
 ### Step-by-Step Instructions
 
-1. **Open the repository** at https://github.com/MMeffert/cassiecayphotography.com
+1. **Open the repository** at https://github.com/Meffert-House/cassiecayphotography.com
 
 2. **Click on `index.html`** in the file list
 
@@ -151,9 +151,9 @@ After the processing is complete, you need to move each photo to where you want 
      - `couples` — Couples and engagement photos
      - `wedding` — Wedding photos
 
-5. **Add a description:**
-   - Find `[ADD DESCRIPTION]` in the block
-   - Replace it with a brief description like "Smith family fall session" or "Newborn baby girl"
+5. **Update the description:**
+   - Find `alt="Photography by Cassie Cay Photography in Madison, Wisconsin"` in the block
+   - Replace the generic description with a brief description like `Smith family fall portrait in Madison, Wisconsin` or `Sleeping newborn baby girl`
    - This helps with accessibility and search engines
 
 6. **Delete the marker comments:**
@@ -187,21 +187,25 @@ Service images are the photos that appear next to each service description (Full
 
 ### Step 2: Place Your Service Photo
 
-The system adds service photos as comments at the bottom of `index.html`. You need to manually place them.
+The system adds service photos inside an HTML comment near the bottom of `index.html` (so they stay hidden on the live site until you place them).
 
 1. **Open `index.html` for editing**
 
 2. **Find your new service image:**
    - Search for `NEW SERVICE IMAGE`
-   - You'll find a block like this:
+   - You'll find a comment block like this:
 
-```
-<!-- ========== NEW SERVICE IMAGE: your-photo.jpg ========== -->
-<!-- Copy this block to replace an existing service image -->
+```html
+<!--
+========== NEW SERVICE IMAGE: your-photo ==========
+Copy the <figure>...</figure> block below to replace an existing service image,
+update the alt text, and then delete this entire comment block.
+
 <figure><picture>
   ... (image code) ...
 </picture></figure>
-<!-- ========== END SERVICE IMAGE ========== -->
+========== END SERVICE IMAGE ==========
+-->
 ```
 
 3. **Find the service you want to update:**
@@ -212,12 +216,12 @@ The system adds service photos as comments at the bottom of `index.html`. You ne
    - Find the existing `<figure><picture>` block for that service
    - Select and delete the old `<figure>...</figure>` block
    - Paste your new `<figure><picture>...</picture></figure>` block in its place
-   - **Don't paste the comment lines** — just the `<figure>` to `</figure>` part
+   - **Don't paste the `<!--` or `-->` comment lines** — just the `<figure>` to `</figure>` part
 
 5. **Update the description:**
-   - Find `[ADD DESCRIPTION]` and replace with something like "Family portrait session"
+   - Replace `Photography by Cassie Cay Photography in Madison, Wisconsin` in `alt="..."` with a brief description like `Family portrait session`
 
-6. **Delete the leftover comment block** at the bottom of the file
+6. **Delete the leftover comment block** (`<!--` through `-->`) near the bottom of the file
 
 7. **Commit your changes**
 
@@ -245,28 +249,34 @@ The hero slider is the large rotating banner at the top of your website. These p
 
 2. **Find your new hero image:**
    - Search for `NEW HERO SLIDE`
-   - You'll find a block like this:
+   - You'll find a comment block near the bottom of `index.html` like this:
 
-```
-<!-- ========== NEW HERO SLIDE: your-photo.jpg ========== -->
-<!-- Add this inside the .embla__container div -->
+```html
+<!--
+========== NEW HERO SLIDE: your-photo ==========
+Copy the <div class="embla__slide">...</div> block below into .embla__container,
+update the alt text, and then delete this entire comment block.
+
 <div class="embla__slide">
-  <img src="images-optimized/jpeg/full/your-photo.jpg" alt="[ADD DESCRIPTION]">
+  <picture>
+    ... (image code) ...
+  </picture>
 </div>
-<!-- ========== END HERO SLIDE ========== -->
+========== END HERO SLIDE ==========
+-->
 ```
 
 3. **Find the hero slider section:**
    - Search for `[EDIT:HERO]` or `embla__container`
 
 4. **Add your slide:**
-   - Copy just the `<div class="embla__slide">...</div>` part (not the comments)
+   - Copy just the `<div class="embla__slide">...</div>` part (not the `<!--` / `-->` comment lines)
    - Paste it inside the `.embla__container` div, alongside the other slides
 
 5. **Update the description:**
-   - Replace `[ADD DESCRIPTION]` with something like "Outdoor family portrait"
+   - Replace `Photography by Cassie Cay Photography in Madison, Wisconsin` in `alt="..."` with a brief description like `Outdoor family portrait`
 
-6. **Delete the leftover comment block** at the bottom of the file
+6. **Delete the leftover comment block** (`<!--` through `-->`) near the bottom of the file
 
 7. **Commit your changes**
 
@@ -362,8 +372,8 @@ Mitchell can restore your website to any previous version within minutes.
 ### Important Links
 
 - **Your website:** https://cassiecayphotography.com
-- **GitHub repository:** https://github.com/MMeffert/cassiecayphotography.com
-- **This editing guide:** https://github.com/MMeffert/cassiecayphotography.com/blob/main/EDITING-GUIDE.md
+- **GitHub repository:** https://github.com/Meffert-House/cassiecayphotography.com
+- **This editing guide:** https://github.com/Meffert-House/cassiecayphotography.com/blob/main/EDITING-GUIDE.md
 
 ---
 
@@ -378,4 +388,4 @@ It's easy to accidentally break something, so let Mitchell handle this for you.
 
 ---
 
-*Last updated: January 2025*
+*Last updated: November 2026*

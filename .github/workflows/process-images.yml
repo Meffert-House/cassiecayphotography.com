@@ -17,7 +17,7 @@ on:
 
 jobs:
   process-images:
-    runs-on: ubuntu-latest
+    runs-on: ubuntu-26.04
     if: "!contains(github.event.head_commit.message, '[skip ci]')"
 
     permissions:
@@ -41,216 +41,27 @@ jobs:
       - name: Install dependencies
         run: npm ci
 
-      - name: Check for new images
-        id: check
-        run: |
-          # Check root new-photos/ (treated as portfolio) and subfolders
-          ROOT_IMAGES=$(find new-photos -maxdepth 1 -type f \( -iname "*.jpg" -o -iname "*.jpeg" -o -iname "*.png" \) 2>/dev/null | head -20)
-          PORTFOLIO_SUBFOLDER=$(find new-photos/portfolio -type f \( -iname "*.jpg" -o -iname "*.jpeg" -o -iname "*.png" \) 2>/dev/null | head -20)
-          PORTFOLIO="$ROOT_IMAGES $PORTFOLIO_SUBFOLDER"
-          PORTFOLIO=$(echo "$PORTFOLIO" | xargs)  # trim whitespace
-
-          SERVICES=$(find new-photos/services -type f \( -iname "*.jpg" -o -iname "*.jpeg" -o -iname "*.png" \) 2>/dev/null | head -20)
-          HERO=$(find new-photos/hero -type f \( -iname "*.jpg" -o -iname "*.jpeg" -o -iname "*.png" \) 2>/dev/null | head -20)
-
-          echo "has_portfolio=$( [ -n "$PORTFOLIO" ] && echo true || echo false )" >> $GITHUB_OUTPUT
-          echo "has_services=$( [ -n "$SERVICES" ] && echo true || echo false )" >> $GITHUB_OUTPUT
-          echo "has_hero=$( [ -n "$HERO" ] && echo true || echo false )" >> $GITHUB_OUTPUT
-
-          if [ -n "$PORTFOLIO" ] || [ -n "$SERVICES" ] || [ -n "$HERO" ]; then
-            echo "has_images=true" >> $GITHUB_OUTPUT
-            echo "Found images:"
-            [ -n "$PORTFOLIO" ] && echo "  Portfolio: $PORTFOLIO" || true
-            [ -n "$SERVICES" ] && echo "  Services: $SERVICES" || true
-            [ -n "$HERO" ] && echo "  Hero: $HERO" || true
-          else
-            echo "has_images=false" >> $GITHUB_OUTPUT
-            echo "No new images found"
-          fi
-
-      - name: Process portfolio images
-        id: portfolio
-        if: steps.check.outputs.has_portfolio == 'true'
-        run: |
-          MOVED_FILES=""
-          # Process from both root new-photos/ and new-photos/portfolio/
-          for img in new-photos/*.{jpg,jpeg,png,JPG,JPEG,PNG} new-photos/portfolio/*.{jpg,jpeg,png,JPG,JPEG,PNG}; do
-            [ -f "$img" ] || continue
-            filename=$(basename "$img")
-            [[ "$filename" == ".gitkeep" ]] && continue
-            echo "Moving portfolio image: $filename"
-            mv "$img" "images/$filename"
-            basename_no_ext="${filename%.*}"
-            MOVED_FILES="$MOVED_FILES $basename_no_ext"
-          done
-          echo "moved_files=$MOVED_FILES" >> $GITHUB_OUTPUT
-
-      - name: Process service images (500x500 crop)
-        id: services
-        if: steps.check.outputs.has_services == 'true'
-        run: |
-          MOVED_FILES=""
-          for img in new-photos/services/*.{jpg,jpeg,png,JPG,JPEG,PNG}; do
-            [ -f "$img" ] || continue
-            filename=$(basename "$img")
-            [[ "$filename" == ".gitkeep" ]] && continue
-
-            # Add service prefix if not already present
-            if [[ "$filename" != cassiecay-service-* ]]; then
-              basename_no_ext="${filename%.*}"
-              ext="${filename##*.}"
-              new_filename="cassiecay-service-${basename_no_ext}.${ext}"
-            else
-              new_filename="$filename"
-            fi
-
-            echo "Processing service image: $filename -> $new_filename (500x500 crop)"
-
-            # Crop to 500x500 square using sharp
-            node scripts/crop-service-image.js "$img" "images/$new_filename"
-
-            rm "$img"
-            basename_no_ext="${new_filename%.*}"
-            MOVED_FILES="$MOVED_FILES $basename_no_ext"
-          done
-          echo "moved_files=$MOVED_FILES" >> $GITHUB_OUTPUT
-
-      - name: Process hero images
-        id: hero
-        if: steps.check.outputs.has_hero == 'true'
-        run: |
-          MOVED_FILES=""
-          for img in new-photos/hero/*.{jpg,jpeg,png,JPG,JPEG,PNG}; do
-            [ -f "$img" ] || continue
-            filename=$(basename "$img")
-            [[ "$filename" == ".gitkeep" ]] && continue
-
-            # Add slider prefix if not already present
-            if [[ "$filename" != cassiecay-slider* ]]; then
-              basename_no_ext="${filename%.*}"
-              ext="${filename##*.}"
-              new_filename="cassiecay-slider-${basename_no_ext}.${ext}"
-            else
-              new_filename="$filename"
-            fi
-
-            echo "Moving hero image: $filename -> $new_filename"
-            mv "$img" "images/$new_filename"
-            basename_no_ext="${new_filename%.*}"
-            MOVED_FILES="$MOVED_FILES $basename_no_ext"
-          done
-          echo "moved_files=$MOVED_FILES" >> $GITHUB_OUTPUT
+      - name: Stage new photos into images/
+        id: stage
+        run: node scripts/process-new-photos.js stage /tmp/new-photos-manifest.json
 
       - name: Optimize images
-        if: steps.check.outputs.has_images == 'true'
+        if: steps.stage.outputs.has_images == 'true'
         run: npm run preprocess
 
-      - name: Generate portfolio HTML
-        if: steps.check.outputs.has_portfolio == 'true'
+      - name: Inject HTML snippets into index.html
+        if: steps.stage.outputs.has_images == 'true'
+        run: node scripts/process-new-photos.js inject /tmp/new-photos-manifest.json
+
+      - name: Validate HTML and references
+        if: steps.stage.outputs.has_images == 'true'
         run: |
-          for filename in ${{ steps.portfolio.outputs.moved_files }}; do
-            if grep -q "href=\"images-optimized/jpeg/full/$filename.jpg\"" index.html; then
-              echo "Skipping $filename - already in index.html"
-              continue
-            fi
-
-            echo "Generating portfolio HTML for $filename"
-
-            if [ -f "images-optimized/jpeg/800w/$filename.jpg" ]; then
-              echo '<!-- ========== MOVE THIS BLOCK START ========== -->' >> new-images.html
-              echo "<!-- Image: $filename | TODO: set Category (family, milestone, senior, newborn, couples, wedding) and refine the generic alt text below -->" >> new-images.html
-              echo '<div class="portfolio-item family">' >> new-images.html
-              echo '  <div class="portfolio-item-content">' >> new-images.html
-              echo "    <figure class=\"overlay overlay2\"><a href=\"images-optimized/jpeg/full/$filename.jpg\">" >> new-images.html
-              echo '      <picture>' >> new-images.html
-              echo "        <source srcset=\"images-optimized/avif/800w/$filename.avif 800w\" sizes=\"(max-width: 600px) 100vw, (max-width: 1200px) 50vw, 400px\" type=\"image/avif\">" >> new-images.html
-              echo "        <source srcset=\"images-optimized/webp/800w/$filename.webp 800w\" sizes=\"(max-width: 600px) 100vw, (max-width: 1200px) 50vw, 400px\" type=\"image/webp\">" >> new-images.html
-              echo "        <img src=\"images-optimized/jpeg/800w/$filename.jpg\" srcset=\"images-optimized/jpeg/800w/$filename.jpg 800w\" sizes=\"(max-width: 600px) 100vw, (max-width: 1200px) 50vw, 400px\" alt=\"Photography by Cassie Cay Photography in Madison, Wisconsin\" loading=\"lazy\">" >> new-images.html
-              echo '      </picture>' >> new-images.html
-              echo '    </a></figure>' >> new-images.html
-              echo '  </div>' >> new-images.html
-              echo '</div>' >> new-images.html
-              echo '<!-- ========== MOVE THIS BLOCK END ========== -->' >> new-images.html
-            fi
-          done
-
-      - name: Generate service HTML
-        if: steps.check.outputs.has_services == 'true'
-        run: |
-          for filename in ${{ steps.services.outputs.moved_files }}; do
-            if grep -q "images-optimized/jpeg/full/$filename.jpg" index.html; then
-              echo "Skipping $filename - already in index.html"
-              continue
-            fi
-
-            echo "Generating service HTML for $filename"
-
-            if [ -f "images-optimized/jpeg/full/$filename.jpg" ]; then
-              echo "<!-- ========== NEW SERVICE IMAGE: $filename ========== -->" >> new-services.html
-              echo '<!-- Copy this block to replace an existing service image -->' >> new-services.html
-              echo '<figure><picture>' >> new-services.html
-              echo "  <source srcset=\"images-optimized/avif/full/$filename.avif\" type=\"image/avif\">" >> new-services.html
-              echo "  <source srcset=\"images-optimized/webp/full/$filename.webp\" type=\"image/webp\">" >> new-services.html
-              echo "  <img class=\"octagon\" src=\"images-optimized/jpeg/full/$filename.jpg\" alt=\"Photography by Cassie Cay Photography in Madison, Wisconsin\">" >> new-services.html
-              echo '</picture></figure>' >> new-services.html
-              echo '<!-- ========== END SERVICE IMAGE ========== -->' >> new-services.html
-            fi
-          done
-
-      - name: Generate hero HTML
-        if: steps.check.outputs.has_hero == 'true'
-        run: |
-          for filename in ${{ steps.hero.outputs.moved_files }}; do
-            if grep -q "images-optimized/jpeg/full/$filename.jpg" index.html; then
-              echo "Skipping $filename - already in index.html"
-              continue
-            fi
-
-            echo "Generating hero HTML for $filename"
-
-            if [ -f "images-optimized/jpeg/full/$filename.jpg" ]; then
-              echo "<!-- ========== NEW HERO SLIDE: $filename ========== -->" >> new-hero.html
-              echo '<!-- Add this inside the .embla__container div -->' >> new-hero.html
-              echo '<div class="embla__slide">' >> new-hero.html
-              echo "  <img src=\"images-optimized/jpeg/full/$filename.jpg\" alt=\"Photography by Cassie Cay Photography in Madison, Wisconsin\">" >> new-hero.html
-              echo '</div>' >> new-hero.html
-              echo '<!-- ========== END HERO SLIDE ========== -->' >> new-hero.html
-            fi
-          done
-
-      - name: Insert portfolio HTML into index.html
-        if: steps.check.outputs.has_portfolio == 'true'
-        run: |
-          if [ -f "new-images.html" ]; then
-            if grep -q "<!-- NEW-IMAGES-INSERT-POINT -->" index.html; then
-              sed -i '/<!-- NEW-IMAGES-INSERT-POINT -->/r new-images.html' index.html
-            else
-              sed -i '/<!--\/.portfolio-grid -->/r new-images.html' index.html
-            fi
-            rm new-images.html
-          fi
-
-      - name: Append service/hero HTML as comments
-        run: |
-          # Service images need manual placement, append to end of file as reference
-          if [ -f "new-services.html" ]; then
-            echo "" >> index.html
-            echo "<!-- ========== NEW SERVICE IMAGES TO PLACE ========== -->" >> index.html
-            cat new-services.html >> index.html
-            rm new-services.html
-          fi
-
-          # Hero images need manual placement in slider
-          if [ -f "new-hero.html" ]; then
-            echo "" >> index.html
-            echo "<!-- ========== NEW HERO SLIDES TO PLACE ========== -->" >> index.html
-            cat new-hero.html >> index.html
-            rm new-hero.html
-          fi
+          npm run validate:html
+          npm run validate:refs
 
       - name: Commit and push
         id: commit
-        if: steps.check.outputs.has_images == 'true'
+        if: steps.stage.outputs.has_images == 'true'
         run: |
           git config user.name "github-actions[bot]"
           git config user.email "github-actions[bot]@users.noreply.github.com"
@@ -258,9 +69,9 @@ jobs:
 
           # Build commit message based on what was processed
           MSG="feat: process new images"
-          [ "${{ steps.check.outputs.has_portfolio }}" == "true" ] && MSG="$MSG (portfolio)"
-          [ "${{ steps.check.outputs.has_services }}" == "true" ] && MSG="$MSG (services)"
-          [ "${{ steps.check.outputs.has_hero }}" == "true" ] && MSG="$MSG (hero)"
+          [ "${{ steps.stage.outputs.has_portfolio }}" == "true" ] && MSG="$MSG (portfolio)"
+          [ "${{ steps.stage.outputs.has_services }}" == "true" ] && MSG="$MSG (services)"
+          [ "${{ steps.stage.outputs.has_hero }}" == "true" ] && MSG="$MSG (hero)"
 
           # No [skip ci]: this push uses GITHUB_TOKEN, which by GitHub's rules does not
           # trigger any workflow (including this one), so loop prevention is automatic.

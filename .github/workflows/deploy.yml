@@ -6,6 +6,7 @@ on:
       - main
     paths-ignore:
       - 'infrastructure/**'
+      - 'new-photos/**'
       - '.github/dependabot.yml'
       - 'README.md'
       - '.planning/**'

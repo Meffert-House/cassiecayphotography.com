@@ -82,12 +82,19 @@
                     }
                 );
 
+                const payload = await response.json().catch(() => null);
+
                 if (!response.ok) {
-                    throw new Error(`Server error: ${response.status}`);
+                    const err = new Error(
+                        (payload && payload.reason) || `Server error: ${response.status}`
+                    );
+                    err.status = response.status;
+                    err.validationErrors = payload && Array.isArray(payload.errors) ? payload.errors : null;
+                    throw err;
                 }
 
                 // Success
-                messageEl.style.color = 'green';
+                messageEl.style.color = '#7dd98e';
                 messageEl.textContent = 'Message Sent Successfully';
                 form.reset();
 
@@ -99,13 +106,22 @@
                 }
 
             } catch (error) {
-                // Error handling with mailto fallback so the user is never stranded
-                messageEl.style.color = '#a83232';
-                var fallback = ' If this keeps happening, email <a href="mailto:cassiecayphoto@gmail.com">cassiecayphoto@gmail.com</a> directly.';
-                if (error.message && error.message.includes('reCAPTCHA')) {
-                    messageEl.innerHTML = 'reCAPTCHA error. Please try again.' + fallback;
+                // Error handling: surface validation errors clearly; include mailto fallback otherwise
+                messageEl.style.color = '#f59898';
+                messageEl.textContent = '';
+
+                if (error.status === 400 && error.validationErrors && error.validationErrors.length > 0) {
+                    messageEl.textContent = 'Please check your form: ' + error.validationErrors.join('. ') + '.';
                 } else {
-                    messageEl.innerHTML = 'Sorry, your message did not send. Please try again.' + fallback;
+                    const lead = (error.message && error.message.includes('reCAPTCHA'))
+                        ? 'reCAPTCHA verification error. Please try again.'
+                        : 'Sorry, your message did not send. Please try again.';
+                    messageEl.appendChild(document.createTextNode(lead + ' If this keeps happening, email '));
+                    const mailLink = document.createElement('a');
+                    mailLink.href = 'mailto:cassiecayphoto@gmail.com';
+                    mailLink.textContent = 'cassiecayphoto@gmail.com';
+                    messageEl.appendChild(mailLink);
+                    messageEl.appendChild(document.createTextNode(' directly.'));
                 }
             } finally {
                 // Always re-enable button
@@ -1646,6 +1662,7 @@
         </div>
       </div>
 
+      <!-- NEW-IMAGES-INSERT-POINT -->
     </div>
     <!--/.portfolio-grid -->
   </div>

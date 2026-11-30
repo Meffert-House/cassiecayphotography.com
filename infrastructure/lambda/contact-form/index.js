@@ -62,9 +62,9 @@ function validateInput(body) {
     // Validate email format
     if (typeof email !== 'string' || email.trim().length === 0) {
         errors.push('Email is required');
-    } else if (email.length > VALIDATION.email.maxLength) {
+    } else if (email.trim().length > VALIDATION.email.maxLength) {
         errors.push(`Email must be less than ${VALIDATION.email.maxLength} characters`);
-    } else if (!isValidEmail(email)) {
+    } else if (!isValidEmail(email.trim())) {
         errors.push('Invalid email format');
     }
 
@@ -99,10 +99,10 @@ function validateInput(body) {
     return {
         valid: true,
         data: {
-            name: sanitizeString(name.trim()),
+            name: sanitizeSingleLine(name),
             email: email.trim().toLowerCase(),
-            subject: subject ? sanitizeString(subject.trim()) : '',
-            message: sanitizeString(message.trim()),
+            subject: subject ? sanitizeSingleLine(subject) : '',
+            message: sanitizeMultiline(message),
             recaptchaToken: recaptchaToken.trim(),
         },
     };
@@ -112,20 +112,33 @@ function validateInput(body) {
  * Basic email format validation
  */
 function isValidEmail(email) {
-    // Simple but effective email regex
+    // Simple but effective email regex (also rejects whitespace/CR/LF)
     const emailRegex = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
     return emailRegex.test(email);
 }
 
 /**
- * Sanitize string to prevent email header injection and clean up input
+ * Sanitize single-line fields (name, subject) to prevent email header injection
+ * while turning embedded line breaks/tabs into spaces instead of gluing words together.
  */
-function sanitizeString(str) {
-    // Remove control characters and normalize whitespace
+function sanitizeSingleLine(str) {
     return str
-        .replace(/[\x00-\x1F\x7F]/g, '')  // Remove control characters
-        .replace(/\r\n/g, '\n')           // Normalize line endings
-        .replace(/\r/g, '\n');            // Normalize line endings
+        .replace(/[\r\n\t]+/g, ' ')
+        .replace(/[\x00-\x1F\x7F]/g, '')
+        .replace(/ {2,}/g, ' ')
+        .trim();
+}
+
+/**
+ * Sanitize multi-line message text: normalize line endings first, then strip
+ * non-printable ASCII control characters while preserving newlines and tabs.
+ */
+function sanitizeMultiline(str) {
+    return str
+        .replace(/\r\n/g, '\n')
+        .replace(/\r/g, '\n')
+        .replace(/[\x00-\x08\x0B\x0C\x0E-\x1F\x7F]/g, '')
+        .trim();
 }
 
 exports.handler = async function (event, context) {
@@ -276,8 +289,13 @@ async function sendEmail({ name, email, subject, message }) {
         message,
     ].filter(Boolean).join('\n\n');
 
+    const emailSubject = subject
+        ? `${SUBJECT}: ${subject}`
+        : `${SUBJECT} from ${name}`;
+
     const command = new SendEmailCommand({
         Destination: { ToAddresses: [RECEIVER] },
+        ReplyToAddresses: [email],
         Message: {
             Body: {
                 Text: {
@@ -285,10 +303,18 @@ async function sendEmail({ name, email, subject, message }) {
                     Charset: 'UTF-8',
                 },
             },
-            Subject: { Data: SUBJECT, Charset: 'UTF-8' },
+            Subject: { Data: emailSubject, Charset: 'UTF-8' },
         },
         Source: SENDER,
     });
 
     return ses.send(command);
 }
+
+// Exported for unit testing (Lambda invokes exports.handler)
+exports._test = {
+    validateInput,
+    sanitizeSingleLine,
+    sanitizeMultiline,
+    sendEmail,
+};

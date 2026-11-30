@@ -9,7 +9,7 @@
  * minimal quality impact.
  *
  * Quality settings:
- * - AVIF: 85 quality, effort 4, 4:4:4 chroma (highest fidelity)
+ * - AVIF: 55 quality, effort 4, 4:2:0 chroma (visually transparent to JPEG 90 / WebP 85 while beating WebP on size)
  * - WebP: 85 quality, effort 6, smart subsample
  * - JPEG: 90 quality, mozjpeg, progressive
  *
@@ -32,9 +32,9 @@ const SOURCE_DIR = 'images';
 const OUTPUT_DIR = 'images-optimized';
 const CONCURRENCY = 4; // Limit concurrent processing for memory management
 
-// CONSERVATIVE quality settings for photography portfolio
+// Quality settings tuned for photography portfolio fidelity without bloating AVIF past WebP/JPEG
 const QUALITY = {
-  avif: { quality: 85, effort: 4, chromaSubsampling: '4:4:4' },
+  avif: { quality: 55, effort: 4, chromaSubsampling: '4:2:0' },
   webp: { quality: 85, effort: 6, smartSubsample: true },
   jpeg: { quality: 90, mozjpeg: true, progressive: true }
 };
