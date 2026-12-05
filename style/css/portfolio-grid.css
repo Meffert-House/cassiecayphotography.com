@@ -29,7 +29,12 @@
   Portfolio Item Images
 -----------------------------------------------------------------------------------*/
 .portfolio-item img {
+  width: 100%;
   max-width: 100%;
+  /* The <img> carries width/height attributes (to reserve space and avoid layout
+     shift); without height:auto the browser keeps the attribute height while the
+     column narrows the width, stretching every photo vertically. */
+  height: auto;
   display: block;
 }
 
