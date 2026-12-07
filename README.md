@@ -161,8 +161,9 @@ npx cdk deploy --all
 The three stacks are `CassiePhotoGitHubOidcStack` (the GitHub Actions deploy role; it uses the account's existing
 GitHub OIDC provider rather than creating one),
 `CassiePhotoStaticSiteStack` (S3 bucket, CloudFront with security headers and a www/`index.html` redirect function,
-ACM certificate, Route 53 records) and `CassiePhotoContactFormStack` (the contact form Lambda and its Function URL). Two things must already exist in the
-account before a fresh deploy: the GitHub OIDC provider (`token.actions.githubusercontent.com`) and the Secrets
+ACM certificate, Route 53 records) and `CassiePhotoContactFormStack` (the contact form Lambda and its Function URL). Three things must already exist in the
+account before a fresh deploy: the GitHub OIDC provider (`token.actions.githubusercontent.com`), the Route 53
+hosted zone for `cassiecayphotography.com` (the site stack looks it up rather than creating it), and the Secrets
 Manager secret `cassiecayphotography-website/recaptcha-api-key`. Sending email also depends on SES being set up for
 `no-reply@cassiecayphotography.com`, which is not in the CDK code.
 
