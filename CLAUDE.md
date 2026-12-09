@@ -69,7 +69,7 @@ For design work, read `PRODUCT.md` and `DESIGN.md` first -- they define the stra
 
 ## AWS Configuration
 
-**IMPORTANT:** This is a personal project deployed to a personal AWS account, NOT a Roundhouse business account.
+This is a personal project deployed to the personal AWS account, not a Roundhouse business account.
 
 Before running any AWS or CDK commands, set the AWS profile:
 
