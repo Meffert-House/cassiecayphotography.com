@@ -111,10 +111,10 @@ Manual deployment is not typically needed, but if required:
 ```bash
 export AWS_PROFILE=personal
 npm ci && npm run build
-aws s3 sync dist/ s3://cassiecayphotography.com-site-content --delete
+aws s3 sync dist/ s3://cassiecayphotography.com-site-content --exclude "ClientPhotos/*"
 ```
 
-This syncs the built `dist/` only. `deploy.yml` also sets per-file cache headers and invalidates CloudFront, so prefer that workflow.
+This syncs the built `dist/` only, without `--delete`: the bucket also holds `ClientPhotos/`, which the repo does not, so never sync it with `--delete` unless `ClientPhotos/*` is excluded. `deploy.yml` also sets per-file cache headers and invalidates CloudFront, so prefer that workflow.
 
 ## Domain
 
