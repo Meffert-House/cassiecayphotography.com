@@ -29,7 +29,7 @@ The Node test suite (`npm test`) and validation scripts above serve as the test 
 
 **All CSS ships as one PurgeCSS'd bundle.** Every `<link rel="stylesheet">` in `index.html` (`style/style.css`, `style/css/bootstrap.min.css`, the `style/css/` component sheets and `color/oasis.css`) is bundled by Vite into a single `dist/assets/style-[hash].css`, run through `postcss.config.js` (PurgeCSS, then autoprefixer, then cssnano). That takes about 400 KB of source down to about 120 KB. PurgeCSS only keeps classes it finds in `index.html`, `404.html` or `style/js/**`, plus its safelist, so a class added only at runtime (Bootstrap offcanvas/modal states, Muuri, GLightbox, Embla, the sticky-header clone) must be added to the safelist or it is silently stripped from production. Output-level changes (a cssnano/PurgeCSS bump, a safelist edit) can't be caught by the validators; compare computed styles between builds instead. `vite-plugin-static-copy` also copies the raw `style/style.css` and `style/css/**` into `dist/`, but no page references those copies.
 
-**Vendor JS is external, not bundled.** Bootstrap, Embla Carousel, GLightbox, and Muuri (`style/js/*.js`) are marked `external` in Rollup config and copied as static files, loaded via `<script>` tags in `index.html`. Only `style/js/custom-scripts.js` is site-specific logic, and it gets a content-hash query string (`?v=<md5>`) injected at build time by the `cacheBustStaticScripts` Vite plugin in `vite.config.js`, since it's served as a static file rather than a fingerprinted bundle.
+**Vendor JS is external, not bundled.** Bootstrap, Embla Carousel (and its autoplay plugin), and Muuri (`style/js/*.js`) are marked `external` in Rollup config; those and GLightbox are copied as static files by `vite-plugin-static-copy` and loaded via `<script>` tags in `index.html`. Only `style/js/custom-scripts.js` is site-specific logic, and it gets a content-hash query string (`?v=<md5>`) injected at build time by the `cacheBustStaticScripts` Vite plugin in `vite.config.js`, since it's served as a static file rather than a fingerprinted bundle.
 
 **Image pipeline is a build-time, source-controlled transform, not a CMS.** `scripts/optimize-images.js` reads `images/` (originals) and generates `images-optimized/` with AVIF/WebP/JPEG variants at `full/1800w/1200w/800w` widths -- this runs as `prebuild` locally and also as the separate `process-images.yml` GitHub Actions workflow when new photos are pushed. Vite fingerprints all `<picture>`/`<img>` assets into `dist/assets/`, and `copyReferencedOptimizedImages()` in `vite.config.js` copies only the `images-optimized/` files still referenced directly by the built HTML (lightbox links, `data-image-src` backgrounds, OG/JSON-LD); `images/` originals and unreferenced variants are *not* deployed. New photos are dropped in `new-photos/{hero,portfolio,services}/` for processing -- see `EDITING-GUIDE.md` for the non-technical workflow Cassie follows.
 
@@ -110,9 +110,11 @@ Manual deployment is not typically needed, but if required:
 
 ```bash
 export AWS_PROFILE=personal
-aws s3 sync . s3://cassiecayphotography.com-site-content \
-  --exclude ".git/*" --exclude ".github/*" --exclude "infrastructure/*"
+npm ci && npm run build
+aws s3 sync dist/ s3://cassiecayphotography.com-site-content --delete
 ```
+
+This syncs the built `dist/` only. `deploy.yml` also sets per-file cache headers and invalidates CloudFront, so prefer that workflow.
 
 ## Domain
 
