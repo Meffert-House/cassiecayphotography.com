@@ -26,10 +26,12 @@ import fs from 'fs-extra';
 import path from 'path';
 import cliProgress from 'cli-progress';
 import pLimit from 'p-limit';
+import { MANIFEST_FILE, hashFile, isSourceChanged, loadManifest, saveManifest } from './source-manifest.js';
 
 // Configuration
 const SOURCE_DIR = 'images';
 const OUTPUT_DIR = 'images-optimized';
+const MANIFEST_PATH = path.join(OUTPUT_DIR, MANIFEST_FILE);
 const CONCURRENCY = 4; // Limit concurrent processing for memory management
 
 // Quality settings tuned for photography portfolio fidelity without bloating AVIF past WebP/JPEG
@@ -84,7 +86,8 @@ async function hasAlphaChannel(imagePath) {
  * Note: We check existence only, not mtime, because git checkout
  * resets all file mtimes making mtime comparisons unreliable in CI.
  */
-async function shouldSkip(outputPath) {
+async function shouldSkip(outputPath, force = false) {
+  if (force) return false; // Original was replaced: rebuild this variant
   try {
     await fs.access(outputPath);
     return true; // Output exists, skip
@@ -100,13 +103,18 @@ async function shouldSkip(outputPath) {
  * 1. First pass: Generate JPEG and WebP from original (fast)
  * 2. Second pass: Generate AVIF from JPEG variants (much faster than from original)
  */
-async function processImage(imagePath, progressBar) {
+async function processImage(imagePath, progressBar, manifest) {
   const filename = path.basename(imagePath);
   const ext = path.extname(filename).toLowerCase();
   const baseName = path.basename(filename, ext);
   const isPng = ext === '.png';
 
   try {
+    // Rebuild every variant when the original was replaced under the same name
+    const sourceHash = await hashFile(imagePath);
+    const force = isSourceChanged(manifest, imagePath, sourceHash);
+    if (force) console.log(`\nOriginal changed, regenerating variants: ${imagePath}`);
+
     // Get source file size
     const sourceStats = await fs.stat(imagePath);
     stats.originalSize += sourceStats.size;
@@ -132,7 +140,7 @@ async function processImage(imagePath, progressBar) {
         const jpegPath = path.join(OUTPUT_DIR, 'jpeg', widthName, `${baseName}.jpg`);
         jpegPaths[widthName] = jpegPath;
 
-        if (!(await shouldSkip(jpegPath))) {
+        if (!(await shouldSkip(jpegPath, force))) {
           await fs.ensureDir(path.dirname(jpegPath));
 
           let pipeline = sharp(imagePath);
@@ -152,7 +160,7 @@ async function processImage(imagePath, progressBar) {
       // Process WebP
       const webpPath = path.join(OUTPUT_DIR, 'webp', widthName, `${baseName}.webp`);
 
-      if (!(await shouldSkip(webpPath))) {
+      if (!(await shouldSkip(webpPath, force))) {
         await fs.ensureDir(path.dirname(webpPath));
 
         let pipeline = sharp(imagePath);
@@ -178,7 +186,7 @@ async function processImage(imagePath, progressBar) {
 
       const avifPath = path.join(OUTPUT_DIR, 'avif', widthName, `${baseName}.avif`);
 
-      if (await shouldSkip(avifPath)) {
+      if (await shouldSkip(avifPath, force)) {
         stats.skippedImages++;
         continue;
       }
@@ -212,6 +220,7 @@ async function processImage(imagePath, progressBar) {
       stats.variantCounts.avif[widthName]++;
     }
 
+    manifest[imagePath] = sourceHash;
     stats.processedImages++;
     progressBar.increment();
 
@@ -264,6 +273,8 @@ async function optimizeImages() {
     return;
   }
 
+  const manifest = await loadManifest(MANIFEST_PATH);
+
   // Create progress bar
   const progressBar = new cliProgress.SingleBar({
     format: 'Processing |{bar}| {percentage}% | {value}/{total} images',
@@ -277,11 +288,12 @@ async function optimizeImages() {
   // Process images with concurrency limit
   const limit = pLimit(CONCURRENCY);
   const tasks = images.map(imagePath =>
-    limit(() => processImage(imagePath, progressBar))
+    limit(() => processImage(imagePath, progressBar, manifest))
   );
 
   await Promise.all(tasks);
   progressBar.stop();
+  await saveManifest(MANIFEST_PATH, manifest);
 
   // Print results
   console.log('\n=== Optimization Complete ===\n');

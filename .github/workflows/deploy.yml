@@ -170,7 +170,7 @@ jobs:
             --metadata-directive REPLACE
 
       # The sync above stamps everything `immutable, max-age=1yr`. That is correct only
-      # for content-hashed assets (dist/assets/*). Mutable documents and
+      # for content-hashed assets (dist/assets/* and the images). Mutable documents and
       # the unhashed vendor JS must get a short TTL or returning visitors keep stale
       # copies for up to a year (the CloudFront /* invalidation refreshes the edge, but
       # not already-cached browsers).
@@ -197,16 +197,6 @@ jobs:
             --cache-control "public, max-age=3600" --content-type "text/plain" --metadata-directive REPLACE
           aws s3 cp s3://${{ env.S3_BUCKET }}/llms.txt s3://${{ env.S3_BUCKET }}/llms.txt \
             --cache-control "public, max-age=86400" --content-type "text/plain" --metadata-directive REPLACE
-
-      # dist/images-optimized/ keeps the original file names (lightbox links, background
-      # images, social-share images), so replacing a photo under the same name must not
-      # be hidden by a year-long browser cache. Hashed files in dist/assets/ stay immutable.
-      - name: Set cache headers for unhashed images
-        run: |
-          aws s3 cp s3://${{ env.S3_BUCKET }}/images-optimized/ s3://${{ env.S3_BUCKET }}/images-optimized/ \
-            --recursive \
-            --cache-control "public, max-age=3600" \
-            --metadata-directive REPLACE
 
       - name: Set cache headers for unhashed vendor JS
         run: |
