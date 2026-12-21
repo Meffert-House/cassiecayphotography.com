@@ -2,7 +2,7 @@ import { defineConfig } from 'vite'
 import { viteStaticCopy } from 'vite-plugin-static-copy'
 import { dirname, resolve } from 'path'
 import { createHash } from 'crypto'
-import { copyFileSync, existsSync, mkdirSync, readFileSync } from 'fs'
+import { copyFileSync, existsSync, mkdirSync, readFileSync, writeFileSync } from 'fs'
 
 const rootDir = import.meta.dirname
 
@@ -44,20 +44,33 @@ function copyReferencedOptimizedImages() {
       const pages = ['index.html', '404.html']
       const referenced = new Set()
 
+      // Same-named replacements must not be hidden by browser caches (the files are
+      // served `immutable`), so every reference gets a ?v=<content hash> suffix.
+      const versions = new Map()
+      const versionOf = (relPath) => {
+        if (!versions.has(relPath)) {
+          const srcPath = resolve(rootDir, relPath)
+          if (!existsSync(srcPath)) {
+            throw new Error(`Referenced optimized image not found: ${relPath}`)
+          }
+          versions.set(relPath, createHash('md5').update(readFileSync(srcPath)).digest('hex').slice(0, 8))
+        }
+        return versions.get(relPath)
+      }
+
       for (const page of pages) {
         const pagePath = resolve(distDir, page)
         if (!existsSync(pagePath)) continue
         const html = readFileSync(pagePath, 'utf8')
-        for (const match of html.matchAll(/images-optimized\/[A-Za-z0-9_./-]+/g)) {
-          referenced.add(match[0])
-        }
+        const versioned = html.replace(/images-optimized\/[A-Za-z0-9_./-]+(?![A-Za-z0-9_./?-])/g, (relPath) => {
+          referenced.add(relPath)
+          return `${relPath}?v=${versionOf(relPath)}`
+        })
+        writeFileSync(pagePath, versioned)
       }
 
       for (const relPath of referenced) {
         const srcPath = resolve(rootDir, relPath)
-        if (!existsSync(srcPath)) {
-          throw new Error(`Referenced optimized image not found: ${relPath}`)
-        }
         const destPath = resolve(distDir, relPath)
         mkdirSync(dirname(destPath), { recursive: true })
         copyFileSync(srcPath, destPath)
