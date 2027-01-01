@@ -38,7 +38,7 @@
     "@fullhuman/postcss-purgecss": "^9.1.0",
     "autoprefixer": "^10.7.1",
     "cli-progress": "^3.12.0",
-    "cssnano": "^9.9.0",
+    "cssnano": "^10.2.0",
     "fs-extra": "^11.3.4",
     "glob": "^14.0.6",
     "html-validate": "^11.30.0",
